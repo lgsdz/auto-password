@@ -70,6 +70,12 @@
     'have make take give keep hold come go see look feel think know want need ' +
     'like hate love play work live die win lose find keep leave stay move stop ' +
     'start end open close push pull walk run jump fly swim sing dance sleep wake ' +
+    // 代词/副词/连接词：这个工具会把「你」「只」「永远」意译成 you/only/forever，
+    // 不收录的话它们会被当成「随机字母」，把熵算高一倍
+    'you me my mine your our their his her its we they us them i this that these those ' +
+    'only just very really always never forever together tonight today tomorrow ' +
+    'here there where when what who why how because before after again still ' +
+    'say tell ask answer speak talk hear listen watch read write learn teach show ' +
     'happy lucky crazy magic power super ultra mega hyper turbo master ' +
     'apple orange banana grape lemon peach cherry melon berry ' +
     'car bike train plane ship boat road street city town world country land ' +
@@ -240,9 +246,22 @@
 
       bits = wordBits + digitBits + restBits;
 
-      if (words.length >= 2 && wordBits < 30) {
-        warnings.push('整串由 ' + words.length + ' 个常见英文词拼起来，词典攻击会很快命中');
-        suggestions.push('混入随机字符，别全用单词');
+      // 关键修正：词与词不是独立随机的。
+      // 「ONLY love You」不是从 4000 词表里随机抽 3 个，而是一个人
+      // 先想好一句中文，再把每个词意译过来——词之间有强搭配关系。
+      // 按 12 bit/词 线性相加会虚高一倍：ONLYloveYou1!GE 算到 68.7 bit
+      // （86 分），实际它只是「就爱你一个」的输出，空间 15.3 bit。
+      // 所以：识别出 >= 2 个词时，按递减封顶（第一个 12 bit，之后每个 6 bit）。
+      if (words.length >= 2) {
+        var wordCap = 12 + (words.length - 1) * 6 + digitBits + 6;
+        if (bits > wordCap) {
+          bits = wordCap;
+          warnings.push('整串由 ' + words.length + ' 个常见英文词拼起来，是人造句子，不是随机字符');
+          suggestions.push('如果这是用记忆句生成的，真实强度只在「句子密码」页能看准');
+        } else {
+          warnings.push('整串由 ' + words.length + ' 个常见英文词拼起来，词典攻击会很快命中');
+          suggestions.push('混入随机字符，别全用单词');
+        }
       }
       if (digitRuns.length && /^(19|20)\d\d$/.test(digitRuns[0])) {
         warnings.push('含年份，容易被优先试');
