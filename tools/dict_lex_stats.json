@@ -1,0 +1,10 @@
+{
+  "queried": 6763,
+  "withLex": 5830,
+  "noEntry": 34,
+  "emptyLex": 899,
+  "maxWords": 3,
+  "ms": 454,
+  "bytes": 99675,
+  "coverage": "86.2%"
+}

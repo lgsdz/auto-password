@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
+<title>句子密码器</title>
+<style>
+  :root{
+    --bg:#0f1216; --card:#171c22; --line:#252c35; --fg:#e6edf3;
+    --dim:#8b96a5; --accent:#4ade80; --warn:#fbbf24; --err:#f87171;
+    --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
+  }
+  @media (prefers-color-scheme:light){
+    :root{--bg:#f6f7f9;--card:#fff;--line:#e3e6ea;--fg:#101418;--dim:#6b7280;--accent:#0a7d38;--warn:#a16207;--err:#b91c1c;}
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0}
+  body{
+    background:var(--bg);color:var(--fg);
+    font:16px/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+    padding:16px 16px calc(32px + env(safe-area-inset-bottom));
+    max-width:720px;margin:0 auto;
+  }
+  h1{font-size:20px;margin:8px 0 4px;letter-spacing:.5px}
+  .sub{color:var(--dim);font-size:13px;margin:0 0 20px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:14px}
+  label.f{display:block;font-size:13px;color:var(--dim);margin:0 0 6px}
+  input[type=text],input[type=password],select{
+    width:100%;background:transparent;color:var(--fg);border:1px solid var(--line);
+    border-radius:8px;padding:11px 12px;font-size:16px;font-family:inherit;outline:none;
+  }
+  input:focus,select:focus{border-color:var(--accent)}
+  .field{margin-bottom:12px}
+  .field:last-child{margin-bottom:0}
+  .hint{font-size:12px;color:var(--dim);margin-top:5px}
+  .row{display:flex;gap:12px}
+  .row>*{flex:1;min-width:0}
+  .pw{
+    font-family:var(--mono);font-size:26px;line-height:1.35;word-break:break-all;
+    letter-spacing:.5px;min-height:44px;user-select:all;
+  }
+  @media(max-width:400px){.pw{font-size:22px}}
+  .pw .d{color:#60a5fa}
+  .pw .s{color:#f472b6}
+  .pw .u{color:#fbbf24}
+  .btnrow{display:flex;gap:8px;margin-top:12px}
+  button{
+    flex:1;min-height:44px;border-radius:9px;border:1px solid var(--line);
+    background:transparent;color:var(--fg);font-size:15px;font-family:inherit;cursor:pointer;
+  }
+  button:active{background:var(--line)}
+  button.primary{background:var(--accent);border-color:var(--accent);color:#04140a;font-weight:600}
+  .meta{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px;font-size:12px}
+  .tag{background:var(--line);border-radius:999px;padding:3px 9px;color:var(--dim)}
+  .tag.ok{color:var(--accent)} .tag.bad{color:var(--err)}
+  .tokens{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+  .tok{background:var(--line);border-radius:6px;padding:4px 8px;font-size:12px;font-family:var(--mono);white-space:nowrap}
+  .tok i{font-style:normal;color:var(--dim);margin-left:5px;font-family:inherit}
+  .msgs{margin-top:10px}
+  .msg{font-size:12.5px;padding:7px 10px;border-radius:7px;margin-top:6px;background:rgba(251,191,36,.12);color:var(--warn)}
+  .msg.err{background:rgba(248,113,113,.12);color:var(--err)}
+  .legend{font-size:12px;color:var(--dim);margin-top:16px;line-height:1.8}
+  .legend b{color:var(--fg);font-weight:600}
+  .switch{display:flex;align-items:center;gap:8px;font-size:14px;white-space:nowrap}
+  .switch input{width:auto;accent-color:var(--accent)}
+  @media(max-width:340px){
+    .row.switches{flex-wrap:wrap}
+    .row.switches>*{flex:1 1 100%}
+  }
+  .sr{position:absolute;left:-9999px}
+
+  /* 三个模式的切换条 */
+  .tabs{display:flex;gap:4px;margin:0 0 14px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:4px}
+  .tabs button{flex:1;border:none;background:transparent;min-height:38px;font-size:14px;border-radius:7px;color:var(--dim);cursor:pointer}
+  .tabs button.on{background:var(--line);color:var(--fg);font-weight:600}
+
+  /* 分数条 */
+  .scorewrap{display:flex;align-items:baseline;gap:12px;margin-bottom:4px}
+  .scorenum{font-size:42px;font-weight:700;font-family:var(--mono);line-height:1}
+  .scorelv{font-size:15px;color:var(--dim)}
+  .bar{height:7px;background:var(--line);border-radius:4px;margin:12px 0 0;overflow:hidden}
+  .bar>i{display:block;height:100%;width:0;background:var(--accent);border-radius:4px;transition:width .22s ease,background .22s ease}
+  .crack{font-size:12.5px;line-height:2;margin-top:12px}
+  .crack span{color:var(--dim)}
+  .crack b{font-family:var(--mono);font-weight:600}
+</style>
+</head>
+<body>
+
+<h1>句子密码器</h1>
+<p class="sub">记住一句话，得到一串密码。同样的输入，永远得到同样的结果。</p>
+
+<div class="tabs">
+  <button type="button" data-tab="sentence" class="on">句子密码</button>
+  <button type="button" data-tab="random">纯随机</button>
+  <button type="button" data-tab="check">密码体检</button>
+</div>
+
+<div id="tab-sentence">
+<div class="card">
+  <div class="field">
+    <label class="f" for="sentence">记忆句</label>
+    <input id="sentence" type="text" placeholder="例如：大千世界无奇不有" autocomplete="off" autocapitalize="off" spellcheck="false">
+    <div class="hint">诗词、名言、随口一句都行。这句话本身不用保密。</div>
+  </div>
+  <div class="field">
+    <label class="f" for="seed">种子</label>
+    <input id="seed" type="password" placeholder="只有你知道的一句话" autocomplete="off" spellcheck="false">
+    <div class="hint">秘密全在这里。别人猜到它，就能算出你的密码。</div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="row">
+    <div class="field">
+      <label class="f" for="len">长度下限 <span id="lenVal">20</span> 位</label>
+      <input id="len" type="range" min="12" max="32" value="20" step="1" style="width:100%">
+      <div class="hint">只对 7 字以上的句子生效。短句为了保证每个字都能读回来，不做长度压缩。</div>
+    </div>
+    <div class="field">
+      <label class="f" for="version">版本</label>
+      <select id="version">
+        <option value="1">v1</option>
+        <option value="2">v2</option>
+        <option value="3">v3</option>
+        <option value="4">v4</option>
+      </select>
+    </div>
+  </div>
+  <div class="row switches" style="margin-top:4px">
+    <label class="switch"><input id="leet" type="checkbox" checked> 允许 o→0 替换</label>
+    <label class="switch"><input id="tail" type="checkbox"> 加安全尾巴</label>
+  </div>
+  <div class="hint" style="margin-top:10px">版本用来在同一个网站换一把新密码。平时永远用 v1。<br>安全尾巴不可记忆，打开后必须抄下来。</div>
+</div>
+
+<div class="card">
+  <div class="pw" id="pw"></div>
+  <div class="btnrow">
+    <button class="primary" id="copy">复制</button>
+    <button id="again">换一版</button>
+  </div>
+  <div class="meta" id="meta"></div>
+  <div class="msgs" id="msgs"></div>
+</div>
+
+<div class="card">
+  <label class="f">每个字用了什么</label>
+  <div class="tokens" id="tokens"></div>
+</div>
+
+<div class="legend">
+  <b>怎么用</b><br>
+  1. 想一句你永远忘不掉的话，填进"记忆句"<br>
+  2. 编一个只有你知道的种子，记在心里或写在纸上<br>
+  3. 复制密码去注册。下次忘了，填一样的两个东西就能算回来<br><br>
+  <b>注意</b><br>
+  · 改一个字、多一个空格，结果就完全不同（这是设计如此，也意味着不能打错）<br>
+  · 标点和字母会被忽略，只认汉字<br>
+  · 全部在本机计算，不联网、不上传、不留记录
+</div>
+</div><!-- /tab-sentence -->
+
+<div id="tab-random" hidden>
+  <div class="card">
+    <div class="field">
+      <label class="f" for="rlen">长度 <span id="rlenVal">20</span> 位</label>
+      <input id="rlen" type="range" min="8" max="64" value="20" step="1" style="width:100%">
+    </div>
+    <div class="row switches">
+      <label class="switch"><input id="rlow" type="checkbox" checked> 小写</label>
+      <label class="switch"><input id="rup" type="checkbox" checked> 大写</label>
+    </div>
+    <div class="row switches" style="margin-top:8px">
+      <label class="switch"><input id="rdig" type="checkbox" checked> 数字</label>
+      <label class="switch"><input id="rsym" type="checkbox" checked> 符号</label>
+    </div>
+    <div class="row switches" style="margin-top:8px">
+      <label class="switch"><input id="rclear" type="checkbox" checked> 排除易混淆 l/1/O/0</label>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="pw" id="rpw"></div>
+    <div class="btnrow">
+      <button class="primary" id="rcopy">复制</button>
+      <button id="rgen">重新生成</button>
+    </div>
+    <div class="meta" id="rmeta"></div>
+  </div>
+
+  <div class="legend">
+    <b>这个模式不追求好记</b><br>
+    只追求强度。用的是浏览器级真随机（crypto.getRandomValues），
+    不是伪随机数。每个字符独立均匀，无法从任何一位反推其他位。<br><br>
+    <b>建议</b><br>
+    · 12 位以上、四类字符全开，强度已经超过 70 bit<br>
+    · 这种密码必须存进密码管理器，不要背<br>
+    · 自己不在浏览器里时，用手机拍照也不安全，直接用管理器同步
+  </div>
+</div>
+
+<div id="tab-check" hidden>
+  <div class="card">
+    <label class="f" for="chkpw">输入任意密码</label>
+    <input id="chkpw" type="text" placeholder="粘贴或输入要检查的密码" autocomplete="off" autocapitalize="off" spellcheck="false">
+    <div class="hint">只在本机计算，不会发送到任何地方。边输边出结果。</div>
+  </div>
+
+  <div class="card">
+    <div class="scorewrap">
+      <div class="scorenum" id="scoreNum">&mdash;</div>
+      <div class="scorelv" id="scoreLv">等待输入</div>
+    </div>
+    <div class="bar"><i id="scoreBar"></i></div>
+    <div class="meta" id="scoreMeta"></div>
+    <div class="crack" id="crackTimes"></div>
+    <div class="msgs" id="scoreMsgs"></div>
+  </div>
+
+  <div class="legend">
+    <b>评分怎么算的</b><br>
+    不按「字符集×长度」算理想值，而是按攻击者的实际路线估：
+    先试常见密码库，再试键盘序列和重复，再拆英文单词 + 数字变形，
+    剩下的才算真暴力。命中任何一条捷径都会大幅扣分。<br><br>
+    <b>所以</b><br>
+    · <code>P@ssw0rd</code> 是 8 分，不是 62 分——它就是 password<br>
+    · <code>Passw0rd2024!</code> 也很低——攻击者会按「常见词+年份」批量生成<br>
+    · 这个分是按<b>通用攻击</b>估的。如果你用的是本工具的句子密码，
+    攻击者恰好知道你的句子，实际强度要看上面那个「实际」值
+  </div>
+</div>
+
+<script src="src/sha256.js"></script>
+<script src="src/dict.js"></script>
+<script src="src/core.js"></script>
+<script src="src/strength.js"></script>
+<script src="src/random.js"></script>
+<script src="src/app.js"></script>
+</body>
+</html>
