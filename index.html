@@ -54,6 +54,9 @@
   .meta{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px;font-size:12px}
   .tag{background:var(--line);border-radius:999px;padding:3px 9px;color:var(--dim)}
   .tag.ok{color:var(--accent)} .tag.bad{color:var(--err)}
+  /* 分数标签：用 currentColor 描一圈，颜色由 app.js 按分数注入 */
+  .tag.score{border:1px solid currentColor;font-weight:600}
+  .tag.score b{font-weight:800}
   .tokens{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
   .tok{background:var(--line);border-radius:6px;padding:4px 8px;font-size:12px;font-family:var(--mono);white-space:nowrap}
   .tok i{font-style:normal;color:var(--dim);margin-left:5px;font-family:inherit}
