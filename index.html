@@ -61,6 +61,9 @@
   .tok{background:var(--line);border-radius:6px;padding:4px 8px;font-size:12px;font-family:var(--mono);white-space:nowrap}
   .tok i{font-style:normal;color:var(--dim);margin-left:5px;font-family:inherit}
   .msgs{margin-top:10px}
+  /* 体检页底部的免责说明：固定文案，不随输入变化 */
+  .note{margin-top:16px;font-size:12px;line-height:1.8;color:var(--dim);border-left:2px solid var(--line);padding-left:11px}
+  .note b{color:var(--fg);font-weight:600}
   .msg{font-size:12.5px;padding:7px 10px;border-radius:7px;margin-top:6px;background:rgba(251,191,36,.12);color:var(--warn)}
   .msg.err{background:rgba(248,113,113,.12);color:var(--err)}
   .legend{font-size:12px;color:var(--dim);margin-top:16px;line-height:1.8}
@@ -220,6 +223,13 @@
     <div class="meta" id="scoreMeta"></div>
     <div class="crack" id="crackTimes"></div>
     <div class="msgs" id="scoreMsgs"></div>
+    <p class="note">
+      <b>先说清界限：</b>这里算的是「攻击者不知道密码怎么来的」时的强度。
+      如果这个密码来自「句子密码」，情况就不一样了：规则写在开源代码里，
+      攻击者不会一位一位盲猜，而是直接穷举你的记忆句和种子。
+      实测同一个密码：生成页给 <b>8 分</b>（空间 15.3 bit），这里可能给 <b>39 分</b> ——
+      <b>两个数都对，请信低的那个</b>，也就是生成页的分数。
+    </p>
   </div>
 
   <div class="legend">
