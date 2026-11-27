@@ -170,6 +170,10 @@
     lastPw = r.password;
     paint(r.password, elPw);
     renderMeta(r);
+    // 分数插到 meta 行最前面：后面还跟着位数、熵、种子、字符类等 8 个标签，
+    // 排在末尾容易被挤到换行处看不见
+    var st = scoreTagBits(r.entropyBits);
+    if (st) elMeta.insertBefore(st, elMeta.firstChild);
     renderTokens(r.tokens);
     renderMsgs(r.warnings);
     saveLast();
@@ -290,6 +294,8 @@
       '≈' + r.bits.toFixed(0) + ' bit'));
     elRmeta.appendChild(mk('span', 'tag', '字符池 ' + r.poolSize + ' 种'));
     elRmeta.appendChild(mk('span', 'tag', '真随机'));
+    var st = scoreTag(r.password);
+    if (st) elRmeta.insertBefore(st, elRmeta.firstChild);
   }
 
   [elRlow, elRup, elRdig, elRsym, elRclear].forEach(function (el) {
@@ -324,6 +330,60 @@
     if (s >= 45) return '#fbbf24';
     if (s >= 25) return '#fb923c';
     return '#f87171';
+  }
+
+  // 生成出来就直接告诉用户这个密码能打多少分。
+  // 熵和分数是两回事：熵只算「空间有多大」，分数还会扣掉
+  // 「命中了常见密码/键盘序列/重复段」这些实际情况。
+  // 两个都显示出来才算诚实。
+  function scoreTag(pw) {
+    if (!window.B08strength || !pw) return null;
+    var r = window.B08strength.strength(pw);
+    return makeTag(r.score, r.level, '切换到底部「密码体检」标签看完整分析');
+  }
+
+  // 句子密码不能用 strength() 算分。
+  // strength() 假设攻击者不知道密码怎么来的，只能一位一位盲猜——
+  // 那 APPROACHlovey0u1!GE 这种 20 位混大小写的当然是 100 分。
+  // 但句子密码的规则是公开的（代码就在 GitHub 上），攻击者不会盲猜，
+  // 而是直接穷举「句子 + 种子」：这串密码实际只有 2^15 种可能，
+  // 几秒钟就穷举完。所以句子密码只能按熵计分。
+  function bitsToScore(bits) {
+    if (bits >= 90) return 95;
+    if (bits >= 70) return 88;
+    if (bits >= 55) return 75;
+    if (bits >= 45) return 62;
+    if (bits >= 35) return 50;
+    if (bits >= 28) return 35;
+    if (bits >= 22) return 22;
+    return 8;
+  }
+
+  function levelOf(score) {
+    if (score >= 90) return '很强';
+    if (score >= 75) return '强';
+    if (score >= 50) return '中';
+    if (score >= 25) return '弱';
+    return '极弱';
+  }
+
+  function scoreTagBits(bits) {
+    var score = bitsToScore(bits);
+    return makeTag(score, levelOf(score),
+      '按密码空间计分：攻击者知道规则，只会穷举句子和种子，共 ' + Math.pow(2, bits).toExponential(1) + ' 种可能');
+  }
+
+  function makeTag(score, level, tip) {
+    var color = scoreColor(score);
+    var el = document.createElement('span');
+    el.className = 'tag score';
+    el.style.color = color;
+    if (tip) el.title = tip;
+    var b = document.createElement('b');
+    b.textContent = score + ' 分';
+    el.appendChild(b);
+    el.appendChild(document.createTextNode(' ' + level));
+    return el;
   }
 
   function runCheck() {
