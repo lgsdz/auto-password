@@ -14,11 +14,13 @@
   // ============================================================
   var PINYIN = null;
   var LEX = null;
+  var REV = null;
 
   function initDict() {
     if (PINYIN) return;
     PINYIN = Object.create(null);
     LEX = Object.create(null);
+    REV = Object.create(null);
     var pl = (global.B08_PINYIN || '').split('\n');
     for (var i = 0; i < pl.length; i++) {
       var s = pl[i];
@@ -30,6 +32,13 @@
       var t = ll[i];
       var j = t.indexOf(':');
       if (j > 0) LEX[t.slice(0, j)] = t.slice(j + 1).split(',');
+    }
+    // 反向表：英文词 -> 汉字（可能多个），用于把英文句子先「归一」到汉字
+    var rl = (global.B08_REV || '').split('\n');
+    for (i = 0; i < rl.length; i++) {
+      var r = rl[i];
+      var m = r.indexOf(':');
+      if (m > 0) REV[r.slice(0, m)] = r.slice(m + 1);
     }
   }
 
@@ -144,6 +153,30 @@
 
   function candidatesOf(info, opt) {
     var list = [];
+
+    // ---------- 英文词：先反查成汉字，用汉字的候选池 ----------
+    // 一个英文词可能对应多个汉字（love -> 爱 / 宠），候选池取并集，
+    // 这就是反查的价值：候选从「love/LOVE/l0ve」变成十个可选。
+    if (info.type === 'word') {
+      if (info.hans) {
+        for (var h = 0; h < info.hans.length; h++) {
+          var sub = candidatesOf(analyze(info.hans.charAt(h)), opt);
+          for (var k = 0; k < sub.length; k++) {
+            if (!hasForm(list, sub[k].f)) list.push(sub[k]);
+          }
+        }
+        // 英文原词本身也留一个位子：看到 AI 或者 love 都不意外
+        if (!hasForm(list, info.word)) {
+          list.push({ f: info.word, src: '原词', w: 5 });
+        }
+      } else {
+        // 反查不到：只有它自己
+        list.push({ f: info.word, src: '原词', w: 6 });
+        if (info.word.length > 2) list.push({ f: info.word.charAt(0), src: '首字母', w: 1 });
+      }
+      return list;
+    }
+
     if (info.unknown) {
       // 生僻字：只能给码点，保证不崩
       list.push({ f: String(info.cp % 97), src: '码点', w: 1 });
@@ -275,6 +308,44 @@
     return out;
   }
 
+  // 把句子切成 token：汉字按字切，连续英文字母按词切。
+  // 数字、标点、其他语言（日文假名/韩文/西里尔）直接丢弃——
+  // 它们在词表里没有对应条目，硬塞码点只会得到一串读不出来的数字。
+  function tokenizeSentence(s) {
+    if (s.normalize) s = s.normalize('NFC');
+    var out = [];
+    var buf = '';
+    function flush() {
+      if (buf) { out.push({ type: 'word', text: buf }); buf = ''; }
+    }
+    for (var i = 0; i < s.length; i++) {
+      var ch = s.charAt(i);
+      if (isHan(ch)) {
+        flush();
+        out.push({ type: 'han', text: ch });
+      } else if ((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z')) {
+        buf += ch;
+      } else {
+        flush();
+      }
+    }
+    flush();
+    return out;
+  }
+
+  // 英文词：先反查成汉字，拿汉字的候选池（moon -> 月 -> moon/MOON/m00n/yue/y/4）。
+  // 反查不到（the / and / is 这类）就退回单词本身，至少能出一个字符。
+  function analyzeWord(word) {
+    var w = word.toLowerCase();
+    var hans = REV[w] || null;
+    return { type: 'word', word: w, raw: word, hans: hans, ch: w };
+  }
+
+  function hasForm(list, f) {
+    for (var i = 0; i < list.length; i++) if (list[i].f === f) return true;
+    return false;
+  }
+
   function estimateBits(candCount, alphaModes) {
     var b = 0;
     if (candCount > 1) b += Math.log(candCount) / Math.LN2;
@@ -295,12 +366,12 @@
     initDict();
     var warnings = [];
     var rawSentence = o.sentence == null ? '' : String(o.sentence);
-    var sentence = normalizeSentence(rawSentence);
-    if (!sentence) throw new Error('句子里没有可识别的汉字');
-    // 一个字只出一个片段，所以句子太短必然生不出可用密码。
+    var toks = tokenizeSentence(rawSentence);
+    if (!toks.length) throw new Error('句子里没有可识别的汉字或英文单词');
+    // 一个 token 只出一个片段，所以句子太短必然生不出可用密码。
     // 与其吐出一个 6 位的残废密码，不如直接拒绝并说清楚。
-    if (sentence.length < 4) {
-      throw new Error('句子只有 ' + sentence.length + ' 个字，太短了（至少 4 个，建议 8 个以上）');
+    if (toks.length < 4) {
+      throw new Error('句子只有 ' + toks.length + ' 个字/词，太短了（至少 4 个，建议 8 个以上）');
     }
 
     var seed = o.seed == null ? '' : String(o.seed);
@@ -325,23 +396,50 @@
 
     var skipped = [];
     var chars = [];
-    for (var i = 0; i < sentence.length; i++) {
-      var ch = sentence.charAt(i);
-      var info = analyze(ch);
-      if (info.unknown) skipped.push(ch);
+    var wordCount = 0;
+    var revHit = 0;
+    for (var i = 0; i < toks.length; i++) {
+      var t = toks[i];
+      var info;
+      if (t.type === 'han') {
+        info = analyze(t.text);
+        if (info.unknown) skipped.push(t.text);
+      } else {
+        info = analyzeWord(t.text);
+        wordCount++;
+        if (info.hans) revHit++;
+        else skipped.push(t.text);
+      }
       chars.push(info);
     }
-    if (skipped.length) {
+    if (skipped.length && wordCount === 0) {
       warnings.push('这 ' + skipped.length + ' 个字不在字典里（' + skipped.join('') + '），只能输出码点数字，基本读不出来');
       if (skipped.length / chars.length > 0.4) {
         warnings.push('生字超过四成，建议换一句常见的话');
       }
+    } else if (skipped.length) {
+      warnings.push('这 ' + skipped.length + ' 个词查不到对应汉字（' + skipped.slice(0, 6).join(' ') + '），只能用原词本身');
+    }
+    if (wordCount > 0) {
+      warnings.push('句子含 ' + wordCount + ' 个英文单词（' + revHit + ' 个能反查到汉字）。' +
+        '英文单词本身是可猜的，强度低于同长度的中文句子，建议只用于低价值账户');
     }
     if (chars.length < 6) {
-      warnings.push('句子只有 ' + chars.length + ' 个字，密码可能偏短，建议 8 字以上');
+      warnings.push('句子只有 ' + chars.length + ' 个字/词，密码可能偏短，建议 8 个以上');
     }
 
-    var context = sentence + '|v' + version;
+    // context 拼法要分两种，这是为了兼容：
+    // 纯中文句子继续用旧格式（汉字直接拼接），否则升级后老密码全变，
+    // 用户拿着旧密码登不上。含英文词的新句子才用 token 格式，
+    // 因为「i love you」和「iloveyou」在旧格式下会拼成同一个串。
+    var context = '';
+    if (wordCount > 0) {
+      for (i = 0; i < toks.length; i++) context += toks[i].type + ':' + toks[i].text + '|';
+      context += 'v' + version;
+    } else {
+      for (i = 0; i < toks.length; i++) context += toks[i].text;
+      context += '|v' + version;
+    }
     // 每个字消耗 2 字节选候选 + 2 字节选变形，留足余量
     var stream = makeStream(seed, context, Math.max(64, chars.length * 8 + 32));
 
@@ -504,7 +602,8 @@
       effectiveBits: Math.min(bits, seedBits),
       hasUpper: hasUpper, hasLower: hasLower, hasDigit: hasDigit, hasSymbol: hasSymbol,
       warnings: warnings,
-      sentence: sentence,
+      sentence: rawSentence,
+      tokensIn: toks,
       version: version
     };
   }

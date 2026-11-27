@@ -1,8 +1,10 @@
 {
   "pinyinChars": 6763,
   "lexChars": 5830,
+  "revWords": 2187,
   "pinyinKB": "60.0",
   "lexKB": "97.3",
-  "totalKB": "169.7",
+  "revKB": "26.3",
+  "totalKB": "198.2",
   "dst": "L:\\WORK2\\b08_password\\password-gen\\src\\dict.js"
 }
